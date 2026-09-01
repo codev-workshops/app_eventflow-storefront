@@ -112,9 +112,7 @@ async function loadOrders() {
           status: o.status,
           created_at: o.created_at,
           error_type: 'Payment Processing Failure',
-          error_detail: o.status === 'failed'
-            ? 'Payment service crashed while processing this order. Customer received "Unable to Process Order" error.'
-            : 'Order stuck in pending — payment service appears to have crashed or timed out while processing this order.',
+          error_detail: 'Order stuck in pending — payment service appears to have crashed or timed out while processing this order. Customer received "Unable to Process Order" error.',
           severity: 'critical'
         });
       }
@@ -220,35 +218,33 @@ function buildDevinPrompt() {
   const currency = incident ? incident.currency : 'unknown';
   const amount = incident ? incident.total_amount : 'unknown';
 
-  return `## Production Incident
+  return `## Production Incident — Service Outage
 
 **Team**: ${teamId || 'unknown'}
+**Severity**: Critical — customer-facing failure
 **Time detected**: ${new Date().toISOString()}
 
-### Impacted Services
+### What We Know
 
-- **Order Service**: ${orderUrl}
-- **Payment Service**: ${paymentUrl}
+Our e-commerce platform has two backend services: an **Order Service** that accepts customer orders and publishes events, and a **Payment Service** that consumes those events and processes payments.
 
-Some customer orders are failing. We received reports of orders not completing successfully.
+**Operational symptoms:**
+- Customers placing orders in certain currencies see a long delay followed by a generic "Unable to Process Order" error
+- Orders in USD complete successfully with no issues
+- The Payment Service appears to be crashing or failing intermittently — health checks are failing
+- Affected orders remain stuck in "pending" status and never complete
+- The Order Service is healthy and accepting orders normally — the problem is downstream
 
 **Recent affected order:**
 - Order ID: \`${orderId}\`
+- Currency: ${currency}, Amount: ${amount}
 
-### Production Logs
+### Live Environment
 
-Query the production logs to understand what is happening. Azure CLI credentials are already configured as environment variables (\`AZURE_CLIENT_ID\`, \`AZURE_CLIENT_SECRET\`, \`AZURE_TENANT_ID\`).
-
-\`\`\`bash
-az login --service-principal -u $AZURE_CLIENT_ID -p $AZURE_CLIENT_SECRET --tenant $AZURE_TENANT_ID -o none
-
-az monitor log-analytics query \\
-  --workspace "4cf2afba-136e-4018-9f2d-42b3dbafc3a8" \\
-  --analytics-query "ContainerAppConsoleLogs_CL | where TimeGenerated > ago(2h) | where Log_s !contains 'GET /health' | order by TimeGenerated desc | take 50 | project TimeGenerated, ContainerAppName_s, Log_s" \\
-  -o table
-\`\`\`
-
-Start by querying the logs. They are the source of truth for what is happening at runtime.
+- **Order Service**: ${orderUrl}
+- **Payment Service**: ${paymentUrl}
+- Both services have Swagger docs at \`/docs\` and health endpoints at \`/health\`
+- Orders can be viewed at \`GET /api/orders\` on the Order Service
 
 ### Repositories
 
@@ -259,12 +255,11 @@ Start by querying the logs. They are the source of truth for what is happening a
 
 ### Your Task
 
-1. **Query logs** — Pull production logs and determine what is going wrong.
-2. **Investigate** — Examine the source code to understand the root cause of the failures.
-3. **Fix** — Open a Pull Request on the appropriate repository against the \`${branch}\` branch with the fix.
-4. **Verify** — Make sure the fix passes CI.
+1. **Investigate** — Figure out why certain orders are failing. Look at the code, check the service endpoints, and identify the root cause.
+2. **Fix** — Open a Pull Request on the appropriate repository against the \`${branch}\` branch with the bug fix and a new test case that covers the failure scenario.
+3. **Verify** — Make sure the fix passes CI before marking the investigation complete.
 
-Open your fix PR against the \`main\` branch.`;
+IMPORTANT: Open your fix PR against the \`${branch}\` branch, not \`main\`. This team has its own isolated deployment.`;
 }
 
 async function launchDevinInvestigation() {
