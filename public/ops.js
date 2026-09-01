@@ -17,6 +17,10 @@ function detectTeam() {
     teamNumber = teamMatch[1];
     teamId = `team${teamNumber}`;
     document.getElementById('team-badge').textContent = `Team ${teamNumber}`;
+  } else if (hostname.includes('-main')) {
+    teamId = 'main';
+    teamNumber = '';
+    document.getElementById('team-badge').textContent = 'Main';
   }
 
   // Set service URLs in health cards
@@ -97,10 +101,10 @@ async function loadOrders() {
       return;
     }
 
-    // Detect JPY orders that are stuck in "pending" (indicating payment failure)
+    // Detect orders with payment failures (failed status or JPY stuck in pending)
     incidents = [];
     orders.forEach(o => {
-      if (o.currency === 'JPY' && o.status === 'pending') {
+      if (o.status === 'failed' || (o.currency === 'JPY' && o.status === 'pending')) {
         incidents.push({
           order_id: o.order_id,
           currency: o.currency,
@@ -128,7 +132,7 @@ async function loadOrders() {
       const amt = o.currency === 'USD'
         ? '$' + (o.amount / 100).toFixed(2)
         : '\u00a5' + o.amount.toLocaleString();
-      const isError = o.currency === 'JPY' && o.status === 'pending';
+      const isError = o.status === 'failed' || (o.currency === 'JPY' && o.status === 'pending');
       const rowClass = isError ? 'ops-order-row ops-order-error' : 'ops-order-row';
       const time = new Date(o.created_at).toLocaleTimeString();
       return `<div class="${rowClass}">
@@ -206,7 +210,7 @@ function renderIncidents() {
 function buildDevinPrompt() {
   const orderUrl = API_BASE;
   const paymentUrl = API_BASE.replace('ef-order-', 'ef-payment-');
-  const branch = teamId || 'main';
+  const branch = 'main';
 
   // Build incident details from the most recent incident
   const incident = incidents.length > 0 ? incidents[0] : null;
